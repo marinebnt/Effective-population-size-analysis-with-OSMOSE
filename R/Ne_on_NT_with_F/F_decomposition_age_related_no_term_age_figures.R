@@ -1,32 +1,15 @@
-#### Initialisation --------------
-library(legendry)
-library(ggpubr)
-library(ggrepel)
-library(ggforce)
-library(ggnewscale)
-library(patchwork)
-library(ggbreak) 
+# marine beneat
+# 13/11/26
 
-# functions and environment
-main = "New_gpu_conf.R" # config file
-source("R/functions/source.R") # load config and key parameters and functions
-source("R/functions/function_data_traits_summary.R") # datasets preparation & loading
-source("R/functions/functions_plots.R") # plots 
 
-# paths
-PATHOUT  = "output/PLOTS/Ne_on_NT_with_F/KEY_TRAITS_MATURE_removed0inNedata/"#KEY_TRAITS_MATURE_150-150/"
-if (!dir.exists(PATHOUT)) dir.create(PATHOUT, recursive = TRUE)
-if (!dir.exists(paste0(PATHOUT, "/Clean_for_paper_rm_term_age"))) dir.create(paste0(PATHOUT, "/Clean_for_paper_rm_term_age"), recursive = TRUE)
-pathoutputRDATA = paste0(PATHOUT, "RDATA")
-if(!dir.exists(pathoutputRDATA)) dir.create(pathoutputRDATA, recursive = T)
-base_path = paste0("output/DATASETS/Ne_on_NT_with_F/Trait_variables_by_cohort_by_age2")
-base_path = paste0("output/DATASETS/Ne_on_NT_with_F/Other_variables/")
-
-folders_traits_c <- paste0("output/DATASETS/Ne_on_NT_with_F/Trait_variables_by_cohort/RData/")
-folders_traits_c  <- list.dirs(folders_traits_c, recursive = F)
-folders_traits_c_a <- paste0("output/DATASETS/Ne_on_NT_with_F/Trait_variables_by_cohort_by_age/RData/")
-folders_traits_c_a <- paste0("output/DATASETS/Ne_on_NT_with_F/Other_variables/RData/")
-folders_traits_c_a  <- list.dirs(folders_traits_c_a, recursive = F)
+# INITIALISATION
+name_repo_output = "Clean_for_paper_rm_term_age"
+Time1=150     # cohorts selected and averaged are Time1:Time2
+Time2=160
+FORCE=F       # RE-LAUNCH DATA CONVERSION : FROM RAW TO DATAFRAMES AVERAGED BETWEEN COHORTS
+load_data = F # LOAD DATA THAT IS AVERAGED BETWEEN COHORTS
+CLEAN=F       # when_variables_missing_age_dim + what_ages_have_null_dead_nb + when_null_or_low_abund
+source("R/functions/1-OrganiseEnvWITH_F_BeforeAnalysis.R")
 
 
 pathdata=paste0("output/DATASETS/Ne_on_NT_with_F/Ne_NT_calculated_variables/") # output from simulations, only selected cohorts
@@ -37,6 +20,7 @@ full_dataset_age = list()
 dataset="data_Ne"
 
 
+# PLOT
 param_b_l = NULL
 for (f_i in folders){ # 374,362
   
@@ -308,8 +292,8 @@ plots_counter<-function_lollipop_decompositions(data = df_lollipop[-which(df_lol
                                                 colors = c("#5EB1BF", "#EF7B45"), 
                                                 val_names = c("Fecundity relative effect", "Mortality relative effect"))
 
-ggsave(plots_counter$lollipop,     file = paste0(PATHOUT, "/Clean_for_paper_rm_term_age/counter_main.png"), width = 7, height = 7)
-ggsave(plots_counter$lollipop_rel, file = paste0(PATHOUT, "/Clean_for_paper_rm_term_age/counter_supp.png"), width = 12, height = 7)
+ggsave(plots_counter$lollipop,     file = paste0(PATHOUT, "/", name_repo_output, "/counter_main.png"), width = 7, height = 7)
+ggsave(plots_counter$lollipop_rel, file = paste0(PATHOUT, "/", name_repo_output, "/counter_supp.png"), width = 12, height = 7)
 
 
 
@@ -431,8 +415,8 @@ plots <- function_lollipop_decompositions(data = data_lolli_plot,
                                           val_names = c("Dx/N\u03B1 relative effect", "\u0394² relative effect"))
 
 # SAVE
-ggsave(plots$lollipop,     file=paste0(PATHOUT, "/Clean_for_paper_rm_term_age/Kitagawa_main.png"), width = 7, height=7)
-ggsave(plots$lollipop_rel, file=paste0(PATHOUT, "/Clean_for_paper_rm_term_age/Kitagawa_supp.png"), width=10.5, height=7)
+ggsave(plots$lollipop,     file=paste0(PATHOUT, "/", name_repo_output, "/Kitagawa_main.png"), width = 7, height=7)
+ggsave(plots$lollipop_rel, file=paste0(PATHOUT, "/", name_repo_output, "/Kitagawa_supp.png"), width=10.5, height=7)
 
 
 
@@ -564,7 +548,7 @@ for (relative_to_ref in c(TRUE)){
 } # relative ? 
 
 for (relative_to_ref in c(TRUE)){
-  if (!dir.exists(paste0(PATHOUT, "/Clean_for_paper_rm_term_age"))) dir.create(paste0(PATHOUT, "/Clean_for_paper_rm_term_age"))
+  if (!dir.exists(paste0(PATHOUT, "/", name_repo_output, ""))) dir.create(paste0(PATHOUT, "/", name_repo_output, ""))
   proportional = FALSE
   if (relative_to_ref == "proportional") {
     relative_to_ref = FALSE
@@ -582,13 +566,13 @@ for (relative_to_ref in c(TRUE)){
   suffix_relative <- plot_name_ch
   
   windowsFonts(myCustomWindowsFontName=windowsFont("DejaVu Sans"))
-  cairo_pdf(file = paste0(PATHOUT, "/Clean_for_paper_rm_term_age/recalcuVk_T_TonVk", plot_name_ch, ".pdf"),
+  cairo_pdf(file = paste0(PATHOUT, "/", name_repo_output, "/recalcuVk_T_TonVk", plot_name_ch, ".pdf"),
             width = 7, height =6, onefile=T)
   print(Ne_plot_list[[plot_name]]$`WhitingEuropean plaiceAtlantic mackerelHorse mackerel`$`generation_lengthVk_pointT/Vk.`)
   dev.off()
   
   windowsFonts(myCustomWindowsFontName=windowsFont("DejaVu Sans"))
-  cairo_pdf(file = paste0(PATHOUT, "/Clean_for_paper_rm_term_age/recalcuTOTVk_T_TonVk", plot_name_ch, ".pdf"),
+  cairo_pdf(file = paste0(PATHOUT, "/", name_repo_output, "/recalcuTOTVk_T_TonVk", plot_name_ch, ".pdf"),
             width = 10, height =12, onefile=T)
   print(Ne_plot_list[[plot_name]]$AtlanticHerringAtlanticMackerelSandeelEuropeanSpratNorwayPoutEuropeanPlaiceCommonSoleSaitheAtlanticCodHaddockHorseMackerelWhitingCommonDabGreyGurnardHake$`generation_lengthVk_pointT/Vk.`)
   dev.off()

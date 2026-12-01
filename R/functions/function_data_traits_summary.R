@@ -275,7 +275,11 @@ dataset_Ne_mean_cohorts <- function(species, FORCE, pathdata, pathout, Time1, Ti
             f_i_sp_d$Fstart <- as.numeric(stringr::str_split(stringr::str_split(f_i, pattern="Fstart")[[1]][2], pattern="_sp")[[1]][1])
             
             #if (dataset != "data_Ne" && any(na.omit(f_i_sp_d$value)==0)) f_i_sp_d[(which(f_i_sp_d$value==0)), "value"] <- NA  
+            
+            
+            # TEST with climate change : remove this *****************
             if (any(na.omit(f_i_sp_d$value)==0)) f_i_sp_d[(which(f_i_sp_d$value==0)), "value"] <- NA
+            # TEST with climate change : remove this *****************
             
             # mean of the cohorts : arithmetic or harmonic
             # harmonic mean

@@ -1,99 +1,16 @@
-# the idea is to store separately all the key parameters per species into plots
-# and to produce one pdf sheet per species with all the key variables to have it all summarized at one glance
+# marine beneat
+# 13/11/26
 
-
-#### Initialisation --------------
-library(legendry)
-library(ggpubr)
-library(ggrepel)
-library(ggforce)
-library(ggnewscale)
-library(patchwork)
-library(ggbreak) 
-
-# functions and environment
-main = "New_gpu_conf.R" # config file
-source("R/functions/source.R") # load config and key parameters and functions
-source("R/functions/function_data_traits_summary.R") # datasets preparation & loading
-source("R/functions/functions_plots.R") # plots 
-
-# paths
-PATHOUT  = "output/PLOTS/Ne_on_NT_with_F/KEY_TRAITS_MATURE_removed0inNedata/"#KEY_TRAITS_MATURE_150-150/"
-if (!dir.exists(PATHOUT)) dir.create(PATHOUT, recursive = TRUE)
-if (!dir.exists(paste0(PATHOUT, "/Clean_for_paper"))) dir.create(paste0(PATHOUT, "/Clean_for_paper"), recursive = TRUE)
-pathoutputRDATA = paste0(PATHOUT, "RDATA")
-if(!dir.exists(pathoutputRDATA)) dir.create(pathoutputRDATA, recursive = T)
-base_path = paste0("output/DATASETS/Ne_on_NT_with_F/Trait_variables_by_cohort_by_age2")
-base_path = paste0("output/DATASETS/Ne_on_NT_with_F/Other_variables/")
-
-folders_traits_c <- paste0("output/DATASETS/Ne_on_NT_with_F/Trait_variables_by_cohort/RData/")
-folders_traits_c  <- list.dirs(folders_traits_c, recursive = F)
-folders_traits_c_a <- paste0("output/DATASETS/Ne_on_NT_with_F/Trait_variables_by_cohort_by_age/RData/")
-folders_traits_c_a <- paste0("output/DATASETS/Ne_on_NT_with_F/Other_variables/RData/")
-folders_traits_c_a  <- list.dirs(folders_traits_c_a, recursive = F)
-
-#### DATASETS load or format dataset ------------------------
-Time1=150
+# INITIALISATION
+name_repo_output = "Clean_for_paper"
+Time1=150     # cohorts selected and averaged are Time1:Time2
 Time2=160
-species_df=species
-species_imp <- improve_sp_names(species)
-sp_i = "Hake"
-FORCE=F #***************
-dataset="data_parameters"
-sp_main = (c("Whiting", "EuropeanPlaice", "AtlanticMackerel", "HorseMackerel"))
-sp_main_imp = improve_sp_names(sp_main)
+FORCE=F       # RE-LAUNCH DATA CONVERSION : FROM RAW TO DATAFRAMES AVERAGED BETWEEN COHORTS
+load_data = T # LOAD DATA THAT IS AVERAGED BETWEEN COHORTS
+CLEAN=T       # when_variables_missing_age_dim + what_ages_have_null_dead_nb + when_null_or_low_abund
+source("R/functions/1-OrganiseEnvWITH_F_BeforeAnalysis.R")
 
-## % produce .RData files in the folder paste0(simu_repo, "/output/PLOTS/Ne_NT_calculated_variables/")
-## % 1 file per species, with the dataset at the scale of the cohorts, starting at age = alpha (first mature age)
-dataset_Ne_mean_cohorts(species, FORCE, pathdata=paste0("output/DATASETS/Ne_on_NT_with_F/Ne_NT_calculated_variables/"),
-                        pathout=pathoutputRDATA, Time1, Time2, dataset = "data_Ne") 
-
-## loading the dataset of traits averaged over cohorts Time1 to Time2, and reorganised to remove age=0, 
-# add reassign natural mortality as add mortality, and estimate natural mortality
-data_variables <- load_trait_df(base_path = base_path, pathout=pathoutputRDATA, FORCE)
-
-CLEAN = T # if TRUE : remove low abundances 
-          # if FALSE : remove data points with low number of replicates (< 5 replicates )
-#### DATASETS clean ------------------------
-# CLEAN DATASET OF TRAITS VARIABLES
-data_variables <- when_variables_missing_age_dim(data_variables)
-data_variables <- what_ages_have_null_dead_nb(data_variables)
-if (CLEAN){
-  data_variables <- when_null_or_low_abund(dataset=data_variables)
-  data_variables <- data_variables[which(data_variables$Fstart == 1),]
-}
-
-
-# CLEAN DATASET OF TRAITS PARAMETERS
-data_parameters <- NULL
-min_age = c()
-for (sp in species){
-  cat(sp)
-  
-  ## load and filter data
-  load(file=paste0(pathoutputRDATA, "/Complete_INIT2", sp, ".RData"))
-  data_t = complete$complete_with_age
-  min_age[sp] <- min(as.numeric(as.matrix(data_t[which(data_t$variable=="survivorship_curve"), "age"])), na.rm=T)
-  rm(complete)
-  data_t$age <- as.numeric(data_t$age)
-  data_t <- when_variables_missing_age_dim(dataset = data_t)
-  if (CLEAN){
-    # data_t <- what_ages_have_null_dead_nb(data_t)
-    data_t <- when_null_or_low_abund(data_t)
-  }
-  data_t$Fmax <- as.factor(data_t$Fmax) 
-  data_t$min_age <- min_age[[sp]]
-  data_t = what_ages_have_null_dead_nb(data_t)
-  
-  ## dataset
-  data <-  data_t %>% filter(Species == sp, Fstart == 1)
-  if (is.null(data_parameters)){ data_parameters <- data 
-  } else data_parameters <- rbind(data_parameters, data)
-}
-
-
-
-
+# PLOT
 Age_plot_list = list()
 traits_to_plot <- list(c("b_rate_sc"))
 
@@ -282,7 +199,7 @@ load(file=paste0(pathoutputRDATA, "/Age_plots.RData"))
 
 for (relative_to_ref in c(F, TRUE, "proportional")){
   
-  if (!dir.exists(paste0(PATHOUT, "/Clean_for_paper"))) dir.create(paste0(PATHOUT, "/Clean_for_paper"))
+  if (!dir.exists(paste0(PATHOUT, "/", name_repo_output, ""))) dir.create(paste0(PATHOUT, "/", name_repo_output, ""))
   proportional = FALSE
   if (relative_to_ref == "proportional") {
     relative_to_ref = FALSE
@@ -301,13 +218,13 @@ for (relative_to_ref in c(F, TRUE, "proportional")){
   suffix_relative <- plot_name_ch
   
   windowsFonts(myCustomWindowsFontName=windowsFont("DejaVu Sans"))
-  cairo_pdf(file = paste0(PATHOUT, "/Clean_for_paper/TOTb_rate_sc", plot_name_ch, ".pdf"),
+  cairo_pdf(file = paste0(PATHOUT, "/", name_repo_output, "/TOTb_rate_sc", plot_name_ch, ".pdf"),
             width = 10, height =15, onefile=T)
   print(Age_plot_list[[plot_name]]$AtlanticHerringAtlanticMackerelSandeelEuropeanSpratNorwayPoutEuropeanPlaiceCommonSoleSaitheAtlanticCodHaddockHorseMackerelWhitingCommonDabGreyGurnardHake$b_rate_sc)
   dev.off() 
   
   windowsFonts(myCustomWindowsFontName=windowsFont("DejaVu Sans"))
-  cairo_pdf(file = paste0(PATHOUT, "/Clean_for_paper/b_rate_sc", plot_name_ch, ".pdf"),
+  cairo_pdf(file = paste0(PATHOUT, "/", name_repo_output, "/b_rate_sc", plot_name_ch, ".pdf"),
             width = 10, height =12, onefile=T)
   print(Age_plot_list[[plot_name]]$`WhitingEuropean plaiceAtlantic mackerelHorse mackerel`$b_rate_sc)
   dev.off()   

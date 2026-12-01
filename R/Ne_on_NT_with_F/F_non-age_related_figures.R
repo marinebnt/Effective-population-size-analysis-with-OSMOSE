@@ -1,191 +1,126 @@
-# the idea is to store separately all the key parameters per species into plots
-# and to produce one pdf sheet per species with all the key variables to have it all summarized at one glance
+# marine beneat
+# 13/11/26
 
-
-
-
-#### Initialisation --------------
-library(legendry)
-library(ggpubr)
-library(ggrepel)
-library(ggforce)
-library(ggnewscale)
-library(patchwork)
-library(ggbreak) 
-
-# functions and environment
-main = "New_gpu_conf.R" # config file
-source("R/functions/source.R") # load config and key parameters and functions
-source("R/functions/function_data_traits_summary.R") # datasets preparation & loading
-source("R/functions/functions_plots.R") # plots 
-
-# paths
-PATHOUT  = "output/PLOTS/Ne_on_NT_with_F/KEY_TRAITS_MATURE_removed0inNedata/"#KEY_TRAITS_MATURE_150-150/"
-if (!dir.exists(PATHOUT)) dir.create(PATHOUT, recursive = TRUE)
-if (!dir.exists(paste0(PATHOUT, "/Clean_for_paper"))) dir.create(paste0(PATHOUT, "/Clean_for_paper"), recursive = TRUE)
-pathoutputRDATA = paste0(PATHOUT, "RDATA")
-if(!dir.exists(pathoutputRDATA)) dir.create(pathoutputRDATA, recursive = T)
-base_path = paste0("output/DATASETS/Ne_on_NT_with_F/Trait_variables_by_cohort_by_age2")
-base_path = paste0("output/DATASETS/Ne_on_NT_with_F/Other_variables/")
-
-folders_traits_c <- paste0("output/DATASETS/Ne_on_NT_with_F/Trait_variables_by_cohort/RData/")
-folders_traits_c  <- list.dirs(folders_traits_c, recursive = F)
-folders_traits_c_a <- paste0("output/DATASETS/Ne_on_NT_with_F/Trait_variables_by_cohort_by_age/RData/")
-folders_traits_c_a <- paste0("output/DATASETS/Ne_on_NT_with_F/Other_variables/RData/")
-folders_traits_c_a  <- list.dirs(folders_traits_c_a, recursive = F)
-
-#### DATASETS load or format dataset ------------------------
-Time1=150
+# INITIALISATION
+name_repo_output = "Clean_for_paper"
+Time1=150     # cohorts selected and averaged are Time1:Time2
 Time2=160
-species_df=species
-species_imp <- improve_sp_names(species)
-sp_i = "Hake"
-FORCE=F #***************
-dataset="data_parameters"
-sp_main = (c("Whiting", "EuropeanPlaice", "AtlanticMackerel", "HorseMackerel"))
-sp_main_imp = improve_sp_names(sp_main)
-
-## % produce .RData files in the folder paste0(simu_repo, "/output/PLOTS/Ne_NT_calculated_variables/")
-## % 1 file per species, with the dataset at the scale of the cohorts, starting at age = alpha (first mature age)
-dataset_Ne_mean_cohorts(species, FORCE, pathdata=paste0("output/DATASETS/Ne_on_NT_with_F/Ne_NT_calculated_variables/"),
-                        pathout=pathoutputRDATA, Time1, Time2, dataset = "data_Ne") 
-
-## loading the dataset of traits averaged over cohorts Time1 to Time2, and reorganised to remove age=0, 
-# add reassign natural mortality as add mortality, and estimate natural mortality
-data_variables <- load_trait_df(base_path = base_path, pathout=pathoutputRDATA, FORCE)
-
-CLEAN = T
-#### DATASETS clean ------------------------
-# CLEAN DATASET OF TRAITS VARIABLES
-data_variables <- when_variables_missing_age_dim(data_variables)
-data_variables <- what_ages_have_null_dead_nb(data_variables)
-if (CLEAN){
-  data_variables <- when_null_or_low_abund(dataset=data_variables)
-  data_variables <- data_variables[which(data_variables$Fstart == 1),]
-}
+FORCE=F       # RE-LAUNCH DATA CONVERSION : FROM RAW TO DATAFRAMES AVERAGED BETWEEN COHORTS
+load_data = T # LOAD DATA THAT IS AVERAGED BETWEEN COHORTS
+CLEAN=T       # when_variables_missing_age_dim + what_ages_have_null_dead_nb + when_null_or_low_abund
+source("R/functions/1-OrganiseEnvWITH_F_BeforeAnalysis.R")
 
 
-# CLEAN DATASET OF TRAITS PARAMETERS
-data_parameters <- NULL
-min_age = c()
-for (sp in species){
-  cat(sp)
-  
-  ## load and filter data
-  load(file=paste0(pathoutputRDATA, "/Complete_INIT2", sp, ".RData"))
-  data_t = complete$complete_with_age
-  
-  min_age[sp] <- min(as.numeric(as.matrix(data_t[which(data_t$variable=="survivorship_curve"), "age"])), na.rm=T)
-  rm(complete)
-  data_t$age <- as.numeric(data_t$age)
-  data_t <- when_variables_missing_age_dim(dataset = data_t)
-  if (CLEAN){
-    per_cohort_var <- c("generation_length", "Vk_point")                       
-    data_keep <- data_t[data_t$variable %in% per_cohort_var, ]                           # not filtered on abundance
-    data_t    <- when_null_or_low_abund(data_t[!data_t$variable %in% per_cohort_var, ])  
-    data_t    <- rbind(data_t, data_keep[, colnames(data_t)])                            
+sp_name <- get_par(conf, "species.name")
+sp_name <- data.frame('sp_nb'=names(sp_name), 'Species'=as.character(sp_name))
+sp_name$sp_nb <- stringr::str_remove(sp_name$sp_nb, "species.name.")
+
+# Fmsy multiplier
+Fmsy_multiplier <- as.data.frame(t(data.frame("sp0"=	1.82,
+    "sp1"=	0.53,
+    "sp2"	=0.36,
+    "sp3"	=0.96,
+    "sp4"	=0.74,
+    "sp5"	=3.77,
+    "sp6"	=0.76,
+    "sp7"	=0.95,
+    "sp8"	=0.48,
+    "sp9"	=10.55,
+    "sp10"=	1.17,
+    "sp11"=	0.59,
+    "sp12"=	2.02,
+    "sp13"=	0.7,
+    "sp14"=	0.47)))
+colnames(Fmsy_multiplier) <- "Fmsy_multiplier"
+Fmsy_multiplier$sp_nb = rownames(Fmsy_multiplier)
+Fmsy_multiplier <- full_join(sp_name, Fmsy_multiplier)
+Fmsy_multiplier$Species <- improve_sp_names(Fmsy_multiplier$Species)
+
+
+######## PLOT 0 - selectivity curves --------------
+mat_sp_i <- as.data.frame(as.matrix(get_par(conf, "species.name")))
+mat_sp_i2 <- as.data.frame(as.matrix(get_par(conf, "inf")))
+rownames(mat_sp_i) <- stringr::str_remove(rownames(mat_sp_i), pattern="species.name.sp")
+rownames(mat_sp_i2) <- stringr::str_remove(rownames(mat_sp_i2), pattern="species.linf.sp")
+surv_curve = list()
+for (sp in species[order(species)]){
+  i <- rownames(mat_sp_i)[which(mat_sp_i == sp)]
+  df_select <- NULL
+  data_surv_curve <- do.call(what = cbind, lapply(c(0.5, 0.75, 1, 1.25, 1.5), FUN = function(x) {
+    file_i <- paste0("new_config_Fmax_Fstart/F_Fstart1_Fmax", x, "_sp", i, ".csv")
+    df_select_i <- read.csv(file_i, sep = ",", dec = ".", check.names = FALSE)
+    df_select_ii <- as.data.frame(t(df_select_i[1,]))
+    colnames(df_select_ii) <- x
+    if (is.null(df_select)) {df_select <- df_select_ii
+    } else df_select <- cbind(df_select_ii, df_select)
+  }))
+  df_select <- as.data.frame(data_surv_curve)
+  for (i in c(1:ncol(data_surv_curve))) {df_select[,i] <-  data_surv_curve[,i]/max(data_surv_curve[,c("1")])}
+  data_surv_curve <- df_select
+  data_surv_curve[which(apply(df_select,2,is.nan), arr.ind = T)] <- 0
+  data_surv_curve$length <- as.numeric(rownames(data_surv_curve))
+  if (max(data_surv_curve$length)<mat_sp_i2[as.numeric(which(rownames(mat_sp_i2) == i)),1]){
+    dlength <- data_surv_curve$length[2] - data_surv_curve$length[1]
+    vec <- seq(max(data_surv_curve$length)+dlength,as.numeric(mat_sp_i2[as.numeric(which(rownames(mat_sp_i2) == i)),1]), by=dlength)
+    mat_supp <- as.data.frame(do.call(rbind, lapply(vec, FUN = function(i) as.matrix(data_surv_curve[nrow(data_surv_curve),-which(colnames(data_surv_curve) == c("length"))]))))
+    mat_supp$length <- as.matrix(vec)
+    data_surv_curve <- rbind(data_surv_curve, mat_supp)
   }
-  data_t$Fmax <- as.factor(data_t$Fmax) 
-  data_t$min_age <- min_age[[sp]]
-  data_t = what_ages_have_null_dead_nb(data_t)
-  
-  ## dataset
-  data <-  data_t %>% filter(Species == sp, Fstart == 1)
-  if (is.null(data_parameters)){ data_parameters <- data 
-  } else data_parameters <- rbind(data_parameters, data)
+  data_surv_curve <- pivot_longer(data_surv_curve, names_to = "θF", cols = -c("length"), values_to = "F_sc")
+  data_surv_curve$Species <- improve_sp_names(sp)
+  surv_curve[[sp]] <- ggplot(data_surv_curve, aes(x=length, y=F_sc, group=θF)) +
+    geom_line(aes(linetype = θF), linewidth=1.3)+
+    labs(title="", y="q(L)θF", x="Body length", linetype="θF")+ #, y="SSD\u0262"
+    theme(strip.background = element_rect(fill="white"),
+          panel.background = element_rect(fill = "white", colour = "grey50"),
+          panel.text = element_text(size = 12),
+          plot.title = element_text(hjust = 0.5, size=12),
+          axis.text.x = element_text(angle = 60, hjust = 1),
+          axis.text = element_text(colour = 1, size = 12),
+          axis.title=element_text(size=14,face="bold"),
+          panel.border = element_rect(colour = "black", fill=NA),
+          strip.text = element_text(size = 12),
+          legend.key.size = unit(1.1, "cm"),
+          legend.text=element_text(size=9))+
+    facet_wrap(~Species) +                # nom de l'espèce en bandeau
+    labs(title = NULL, subtitle = NULL) +
+    theme(strip.background = element_blank(),
+          strip.text = element_text(size = 12),
+          axis.title = element_blank())   # titres d'axes communs, ajoutés plus bas
+
 }
 
 
-# test <- pivot_wider(data, values_from = "value", names_from = "variable")
-# View(test)
+names(surv_curve) <- species_imp
+lab_left  <- surv_curve[[1]]$labels$y
+lab_right <- tryCatch(panels[[1]]$scales$get_scales("y")$secondary.axis$name,
+                      error = function(e) "")
+if (is.null(lab_right) || inherits(lab_right, "waiver")) lab_right <- ""
+txt <- function(label, angle) ggplot() +
+  annotate("text", x = 0, y = 0, label = label, angle = angle, size = 4.2) + theme_void()
+x_lab <- ggplot() + annotate("text", x = 0, y = 0, label = paste("Length (cm)"), parse = TRUE,
+                             size = 4.2) + theme_void()
+per_page <- 15
+pages <- split(seq_along(surv_curve), ceiling(seq_along(surv_curve) / per_page))
+p_list <- lapply(pages, function(idx) {
+  grid <- wrap_plots(surv_curve[idx], ncol = 3, nrow = 5)
+  (((txt(lab_left, 90) | grid | txt(lab_right, -90)) +
+      plot_layout(widths = c(0.035, 1, 0.035))) /
+      x_lab + plot_layout(heights = c(1, 0.025))) +
+    plot_layout(guides = "collect") &
+    theme(legend.position = "top", legend.direction = "horizontal",
+          legend.title = element_blank(),
+          legend.box.background = element_rect(colour = "black"))
+})
 
-# _  ------------------
-# 
-# # 
-# ######## PLOT -0 selectivity curves --------------
-# mat_sp_i <- as.data.frame(as.matrix(get_par(conf, "species.name")))
-# mat_sp_i2 <- as.data.frame(as.matrix(get_par(conf, "inf")))
-# rownames(mat_sp_i) <- stringr::str_remove(rownames(mat_sp_i), pattern="species.name.sp")
-# rownames(mat_sp_i2) <- stringr::str_remove(rownames(mat_sp_i2), pattern="species.linf.sp")
-# surv_curve = list()
-# for (sp in species[order(species)]){
-#   i <- rownames(mat_sp_i)[which(mat_sp_i == sp)]
-#   df_select <- NULL
-#   data_surv_curve <- do.call(what = cbind, lapply(c(0.5, 0.75, 1, 1.25, 1.5), FUN = function(x) {
-#     file_i <- paste0("new_config_Fmax_Fstart/F_Fstart1_Fmax", x, "_sp", i, ".csv")
-#     df_select_i <- read.csv(file_i, sep = ",", dec = ".", check.names = FALSE)
-#     df_select_ii <- as.data.frame(t(df_select_i[1,]))
-#     colnames(df_select_ii) <- x
-#     if (is.null(df_select)) {df_select <- df_select_ii
-#     } else df_select <- cbind(df_select_ii, df_select)
-#   }))
-#   df_select <- as.data.frame(data_surv_curve)
-#   for (i in c(1:ncol(data_surv_curve))) {df_select[,i] <-  data_surv_curve[,i]/max(data_surv_curve[,c("1")])}
-#   data_surv_curve <- df_select
-#   data_surv_curve[which(apply(df_select,2,is.nan), arr.ind = T)] <- 0
-#   data_surv_curve$length <- as.numeric(rownames(data_surv_curve))
-#   if (max(data_surv_curve$length)<mat_sp_i2[as.numeric(which(rownames(mat_sp_i2) == i)),1]){
-#     dlength <- data_surv_curve$length[2] - data_surv_curve$length[1]
-#     vec <- seq(max(data_surv_curve$length)+dlength,as.numeric(mat_sp_i2[as.numeric(which(rownames(mat_sp_i2) == i)),1]), by=dlength)
-#     mat_supp <- as.data.frame(do.call(rbind, lapply(vec, FUN = function(i) as.matrix(data_surv_curve[nrow(data_surv_curve),-which(colnames(data_surv_curve) == c("length"))]))))
-#     mat_supp$length <- as.matrix(vec)
-#     data_surv_curve <- rbind(data_surv_curve, mat_supp)
-#   }
-#   data_surv_curve <- pivot_longer(data_surv_curve, names_to = "θF", cols = -c("length"), values_to = "F_sc")
-#   data_surv_curve$Species <- improve_sp_names(sp)
-#   surv_curve[[sp]] <- ggplot(data_surv_curve, aes(x=length, y=F_sc, group=θF)) +
-#     geom_line(aes(linetype = θF), linewidth=1.3)+
-#     labs(title="", y="Fishing mortality rate, F", x="Body length", linetype="θF")+ #, y="SSD\u0262"
-#     theme(strip.background = element_rect(fill="white"),
-#           panel.background = element_rect(fill = "white", colour = "grey50"),
-#           panel.text = element_text(size = 12),
-#           plot.title = element_text(hjust = 0.5, size=12),
-#           axis.text.x = element_text(angle = 60, hjust = 1),
-#           axis.text = element_text(colour = 1, size = 12),
-#           axis.title=element_text(size=14,face="bold"),
-#           panel.border = element_rect(colour = "black", fill=NA),
-#           strip.text = element_text(size = 12),
-#           legend.key.size = unit(1.1, "cm"),
-#           legend.text=element_text(size=9))+
-#     facet_wrap(~Species) +                # nom de l'espèce en bandeau
-#     labs(title = NULL, subtitle = NULL) +
-#     theme(strip.background = element_blank(),
-#           strip.text = element_text(size = 12),
-#           axis.title = element_blank())   # titres d'axes communs, ajoutés plus bas
-# 
-# }
-# 
-# 
-# names(surv_curve) <- species_imp
-# lab_left  <- surv_curve[[1]]$labels$y
-# lab_right <- tryCatch(panels[[1]]$scales$get_scales("y")$secondary.axis$name,
-#                       error = function(e) "")
-# if (is.null(lab_right) || inherits(lab_right, "waiver")) lab_right <- ""
-# txt <- function(label, angle) ggplot() +
-#   annotate("text", x = 0, y = 0, label = label, angle = angle, size = 4.2) + theme_void()
-# x_lab <- ggplot() + annotate("text", x = 0, y = 0, label = paste("Length (cm)"), parse = TRUE,
-#                              size = 4.2) + theme_void()
-# per_page <- 15
-# pages <- split(seq_along(surv_curve), ceiling(seq_along(surv_curve) / per_page))
-# p_list <- lapply(pages, function(idx) {
-#   grid <- wrap_plots(surv_curve[idx], ncol = 3, nrow = 5)
-#   (((txt(lab_left, 90) | grid | txt(lab_right, -90)) +
-#       plot_layout(widths = c(0.035, 1, 0.035))) /
-#       x_lab + plot_layout(heights = c(1, 0.025))) +
-#     plot_layout(guides = "collect") &
-#     theme(legend.position = "top", legend.direction = "horizontal",
-#           legend.title = element_blank(),
-#           legend.box.background = element_rect(colour = "black"))
-# })
-# 
-# windowsFonts(myCustomWindowsFontName=windowsFont("DejaVu Sans"))
-# cairo_pdf(file = paste0(PATHOUT, "/Clean_for_paper/Surv_Ne_NT_with_F.pdf"),
-#           width = 10, height =13, onefile=T)
-# print(p_list)
-# dev.off()
-# 
-# 
-#### PLOT 0- Biomass vs Fmax & keep it on the side -------------------
+windowsFonts(myCustomWindowsFontName=windowsFont("DejaVu Sans"))
+cairo_pdf(file = paste0(PATHOUT, "/", name_repo_output, "/Surv_Ne_NT_with_F.pdf"),
+          width = 10, height =13, onefile=T)
+print(p_list)
+dev.off()
+
+
+######## PLOT 0 - Biomass vs Fmax & keep it on the side -------------------
 variables_to_process <- c(NT = "Abund", Ne_N_alpha = "Ne")
 
 #comparing with and without climate change biomass
@@ -252,12 +187,12 @@ for (var in names(variables_to_process)){
                                               names_from = "Species")
   colnames(summary_df_relative_abunance) <- stringr::str_remove(colnames(summary_df_relative_abunance), pattern = "percent_difference_withFmax_delta_")
   write.csv(summary_df_relative_abunance,
-            file=paste0(PATHOUT, "/Clean_for_paper/", variables_to_process[[var]], "_declinetrends.csv"))
+            file=paste0(PATHOUT, "/", name_repo_output, "/", variables_to_process[[var]], "_declinetrends.csv"))
 
 }
 
 
-#### PLOT 1- NE/N VS FMAX + Biomass VS FMAX ------------------
+######## PLOT 1 - NE/N VS FMAX + Biomass VS FMAX ------------------
 if (CLEAN){
 Ne_plot_list = list()
 traits_to_plot <- list(c("generation_length", "Vk_point", "T/Vk."),
@@ -403,7 +338,7 @@ for (relative_to_ref in c(TRUE)){
     
     # scale_z if >2 var
     scale_z_i <- ifelse(any(grepl(traits_selected, pattern="b_rate")) |
-                          "Ne_N_alpha\nDivNT" %in% traits_selected, T, F)          # [MODIFIÉ] secondary axis for Nₑ/NT
+                          "Ne_N_alpha\nDivNT" %in% traits_selected, T, F)
     
     # Use the function to plot
     if (any(grep("log", t))) {
@@ -434,8 +369,8 @@ for (relative_to_ref in c(TRUE)){
         n_F_ci_excl0 = sum(abs(mean) > IC_95, na.rm = TRUE),
         n_F_tested   = dplyr::n(),
         .groups  = "drop") %>%
-      # responsive if: |slope| > 0.1 AND at least 2 θF whose CI does not include 0
-      dplyr::mutate(response = ifelse(abs(slope) < 0.1 | n_F_ci_excl0 < 2,
+      # responsive if: |slope| > 0.1
+      dplyr::mutate(response = ifelse(abs(slope) < 0.1,
                                       "constant", "responsive"))                    
 
     
@@ -446,7 +381,7 @@ for (relative_to_ref in c(TRUE)){
     result2 <- plot_trait_vs_fmax(df_trait_sp = df_trait_t2, trait_name = t, age_dim = F, spec=sp_main_imp_i,
                                  Time1, Time2, relative_to_ref = relative_to_ref, proportional=proportional,
                                  position_legend = "right", facet = T, subtitle=F, 
-                                 nrow=2, ncol=2, per_species_scale = TRUE, scale_z = scale_z_i, delta_method = T)
+                                 nrow=2, ncol=2, per_species_scale = TRUE, scale_z = T, delta_method = T)
     
     # save in a list
       Ne_plot_list[[paste0(as.character(relative_to_ref), as.character(proportional))]][[paste(species, collapse="")]][[paste(traits_selected, collapse="")]] <- result$plot
@@ -457,7 +392,7 @@ save(Ne_plot_list, file=paste0(pathoutputRDATA, "/Ne_plots.RData"))
 load(file=paste0(pathoutputRDATA, "/Ne_plots.RData"))
 
 for (relative_to_ref in c(TRUE)){
-  if (!dir.exists(paste0(PATHOUT, "/Clean_for_paper"))) dir.create(paste0(PATHOUT, "/Clean_for_paper"))
+  if (!dir.exists(paste0(PATHOUT, "/", name_repo_output, ""))) dir.create(paste0(PATHOUT, "/", name_repo_output, ""))
   proportional = FALSE
   if (relative_to_ref == "proportional") {
     relative_to_ref = FALSE
@@ -477,56 +412,56 @@ for (relative_to_ref in c(TRUE)){
 
 
   windowsFonts(myCustomWindowsFontName=windowsFont("DejaVu Sans"))
-  cairo_pdf(file = paste0(PATHOUT, "/Clean_for_paper/Ne_NT_NeonNT", plot_name_ch, ".pdf"),
+  cairo_pdf(file = paste0(PATHOUT, "/", name_repo_output, "/Ne_NT_NeonNT", plot_name_ch, ".pdf"),
             width = 7, height =6, onefile=T)
   print(Ne_plot_list[[plot_name]]$`WhitingEuropean plaiceAtlantic mackerelHorse mackerel`$`Ne_N_alphaNTNe_N_alpha\nDivNT`)
   dev.off()
 
   windowsFonts(myCustomWindowsFontName=windowsFont("DejaVu Sans"))
-  cairo_pdf(file = paste0(PATHOUT, "/Clean_for_paper/TOTNe_NT_NeonNT", plot_name_ch, ".pdf"),
+  cairo_pdf(file = paste0(PATHOUT, "/", name_repo_output, "/TOTNe_NT_NeonNT", plot_name_ch, ".pdf"),
             width = 10, height =12, onefile=T)
   print(Ne_plot_list[[plot_name]]$AtlanticHerringAtlanticMackerelSandeelEuropeanSpratNorwayPoutEuropeanPlaiceCommonSoleSaitheAtlanticCodHaddockHorseMackerelWhitingCommonDabGreyGurnardHake$`Ne_N_alphaNTNe_N_alpha\nDivNT`)
   dev.off()
 
   windowsFonts(myCustomWindowsFontName=windowsFont("DejaVu Sans"))
-  cairo_pdf(file = paste0(PATHOUT, "/Clean_for_paper/colSumsurvivorship_curveTVk", plot_name_ch, ".pdf"),
+  cairo_pdf(file = paste0(PATHOUT, "/", name_repo_output, "/colSumsurvivorship_curveTVk", plot_name_ch, ".pdf"),
             width = 7, height =6, onefile=T)
   print(Ne_plot_list[[plot_name]]$`WhitingEuropean plaiceAtlantic mackerelHorse mackerel`$`colSumsurvivorship_curveT/Vk.`)
   dev.off()
 
   windowsFonts(myCustomWindowsFontName=windowsFont("DejaVu Sans"))
-  cairo_pdf(file = paste0(PATHOUT, "/Clean_for_paper/TOTcolSumsurvivorship_curveTVk", plot_name_ch, ".pdf"),
+  cairo_pdf(file = paste0(PATHOUT, "/", name_repo_output, "/TOTcolSumsurvivorship_curveTVk", plot_name_ch, ".pdf"),
             width = 10, height =12, onefile=T)
   print(Ne_plot_list[[plot_name]]$AtlanticHerringAtlanticMackerelSandeelEuropeanSpratNorwayPoutEuropeanPlaiceCommonSoleSaitheAtlanticCodHaddockHorseMackerelWhitingCommonDabGreyGurnardHake$`colSumsurvivorship_curveT/Vk.`)
   dev.off()
 
   windowsFonts(myCustomWindowsFontName=windowsFont("DejaVu Sans"))
-  cairo_pdf(file = paste0(PATHOUT, "/Clean_for_paper/Vk_T_TonVk", plot_name_ch, ".pdf"),
+  cairo_pdf(file = paste0(PATHOUT, "/", name_repo_output, "/Vk_T_TonVk", plot_name_ch, ".pdf"),
             width = 7, height =6, onefile=T)
   print(Ne_plot_list[[plot_name]]$`WhitingEuropean plaiceAtlantic mackerelHorse mackerel`$`generation_lengthVk_pointT/Vk.`)
   dev.off()
 
   windowsFonts(myCustomWindowsFontName=windowsFont("DejaVu Sans"))
-  cairo_pdf(file = paste0(PATHOUT, "/Clean_for_paper/TOTVk_T_TonVk", plot_name_ch, ".pdf"),
+  cairo_pdf(file = paste0(PATHOUT, "/", name_repo_output, "/TOTVk_T_TonVk", plot_name_ch, ".pdf"),
             width = 10, height =12, onefile=T)
   print(Ne_plot_list[[plot_name]]$AtlanticHerringAtlanticMackerelSandeelEuropeanSpratNorwayPoutEuropeanPlaiceCommonSoleSaitheAtlanticCodHaddockHorseMackerelWhitingCommonDabGreyGurnardHake$`generation_lengthVk_pointT/Vk.`)
   dev.off()
   
   windowsFonts(myCustomWindowsFontName=windowsFont("DejaVu Sans"))
-  cairo_pdf(file = paste0(PATHOUT, "/Clean_for_paper/SSDgxNalpha", plot_name_ch, ".pdf"),
+  cairo_pdf(file = paste0(PATHOUT, "/", name_repo_output, "/SSDgxNalpha", plot_name_ch, ".pdf"),
             width = 7, height =6, onefile=T)
   print(Ne_plot_list[[plot_name]]$`WhitingEuropean plaiceAtlantic mackerelHorse mackerel`$`colSumSSDgxNumerator_N_alphacolSumSSDgx\nDivNumerator_N_alpha`)
   dev.off()
 
   windowsFonts(myCustomWindowsFontName=windowsFont("DejaVu Sans"))
-  cairo_pdf(file = paste0(PATHOUT, "/Clean_for_paper/TOTSSDgxNalpha", plot_name_ch, ".pdf"),
+  cairo_pdf(file = paste0(PATHOUT, "/", name_repo_output, "/TOTSSDgxNalpha", plot_name_ch, ".pdf"),
             width = 10, height =12, onefile=T)
   print(Ne_plot_list[[plot_name]]$AtlanticHerringAtlanticMackerelSandeelEuropeanSpratNorwayPoutEuropeanPlaiceCommonSoleSaitheAtlanticCodHaddockHorseMackerelWhitingCommonDabGreyGurnardHake$`colSumSSDgxNumerator_N_alphacolSumSSDgx\nDivNumerator_N_alpha`)
   dev.off()
 
 }
 
-## PLOT HEATMAP --------------------
+######## PLOT HEATMAP --------------------
 # from the plot loop, we have extracted the slopes, and now plot it
 slopes_all <- dplyr::bind_rows(slopes_list) %>%
   dplyr::distinct(Species, variable, .keep_all = TRUE) %>%   # une variable peut apparaître dans plusieurs jeux de traits
@@ -554,7 +489,7 @@ p_heat <- ggplot(slopes_order_chosen_var, aes(x = variable, y = Species, fill = 
                                ifelse(response=="responsive", "", ")"))), 
             size = 3, colour = "grey15", fontface="bold") +
   scale_fill_gradient2(low = "#6BAED6", mid = "grey97", high = "#E8836B", midpoint = 0,
-                       limits = c(-1, 1), oob = scales::squish,          # [AJOUT] valeurs hors [-1, 1] ramenées aux couleurs extrêmes au lieu du gris
+                       limits = c(-1, 1), oob = scales::squish,     
                        name = "Slope") +
   scale_y_discrete(limits = rev) +
   labs(x = NULL, y = NULL) +
@@ -583,7 +518,7 @@ p_heat <- ggplot(slopes_order_chosen_var, aes(x = variable, y = Species, fill = 
                                ifelse(response=="responsive", "", ")"))), 
             size = 3, colour = "grey15", fontface="bold") +
   scale_fill_gradient2(low = "#6BAED6", mid = "grey97", high = "#E8836B", midpoint = 0,
-                       limits = c(-1, 1), oob = scales::squish,          # [AJOUT] valeurs hors [-1, 1] ramenées aux couleurs extrêmes au lieu du gris
+                       limits = c(-1, 1), oob = scales::squish,         
                        name = "Slope") +
   scale_y_discrete(limits = rev) +
   labs(x = NULL, y = NULL) +
@@ -595,6 +530,142 @@ ggsave(p_heat, file = paste0(PATHOUT, "/heatmap_slopes_thetaF2.png"),
        width = 7, height = 6, dpi = 300, device = ragg::agg_png, bg = "white")
 
 
+slopes_order_chosen_var2 <- slopes_all %>%
+  filter(variable %in% c("SSDɢτ","Nα", "SSDɢτ/Nα"))
+slopes_order_chosen_var2$slope <- round(slopes_order_chosen_var$slope, digits = 2)
+slopes_order_chosen_var2$variable <- factor(slopes_order_chosen_var$variable, 
+                                           levels=c("SSDɢτ","Nα", "SSDɢτ/Nα"))
+slopes_order_chosen_var2$Species <- factor(slopes_order_chosen_var2$Species, 
+                                          levels=as.matrix(slopes_order_chosen_var[which(
+                                            slopes_order_chosen_var[,"variable"]=="Nₑ/NT"),"Species"])[order(as.matrix(
+                                              slopes_order_chosen_var[which(slopes_order_chosen_var$variable=="Nₑ/NT"),"slope"]))])
 
+p_heat <- ggplot(slopes_order_chosen_var2, aes(x = variable, y = Species, fill = slope_std)) +
+  geom_tile(colour = "white", linewidth = 0.6) +
+  geom_text(aes(label = paste0(ifelse(response=="responsive", "", "("), 
+                               signif(slope, 2), 
+                               ifelse(response=="responsive", "", ")"))), 
+            size = 3, colour = "grey15", fontface="bold") +
+  scale_fill_gradient2(low = "#6BAED6", mid = "grey97", high = "#E8836B", midpoint = 0,
+                       limits = c(-1, 1), oob = scales::squish,        
+                       name = "Slope") +
+  scale_y_discrete(limits = rev) +
+  labs(x = NULL, y = NULL) +
+  theme_minimal(base_size = 11) +
+  theme(panel.grid = element_blank(),
+        axis.text.x = element_text(angle = 45, hjust = 1),
+        plot.background = element_rect(fill = "white", colour = NA))
+ggsave(p_heat, file = paste0(PATHOUT, "/heatmap_slopes_thetaF3.png"),
+       width = 3.5, height = 6, dpi = 300, device = ragg::agg_png, bg = "white")
+
+
+# compare slope and F
+data_F <- data_parameters[which(data_parameters$variable %in% c("F", "abundanceByAge")), ]
+data_F <- pivot_wider(data_F, names_from = "variable", values_from = "value")
+data_F <- data_F %>%
+  group_by(Species, replicate, Fmax, Fstart) %>%
+  summarise(meanF=weighted.mean(F, w = abundanceByAge, na.rm = T),
+            maxF=weighted.mean(F, w = abundanceByAge, na.rm = T)) %>%
+  ungroup
+data_F$Species <- improve_sp_names(data_F$Species)
+data_F <- data_F%>% # average between replicates
+  group_by(Species, Fmax, Fstart) %>%
+  summarise("meanF" = mean(meanF, na.rm=T), 
+            "maxF" = max(maxF, na.rm=T)) %>%
+  ungroup()%>%
+  filter(Fmax==1)
+
+for_slope_F_plot <- slopes_all[,which(colnames(slopes_all) %in% c("slope", "response", "variable", colnames(data_F)))]
+for_slope_F_plot$variable <- paste0("Slope ", for_slope_F_plot$variable)
+colnames(for_slope_F_plot)[which(colnames(for_slope_F_plot)=="slope")] <- "slope"
+for_slope_F_plot$Species <- improve_sp_names(for_slope_F_plot$Species)
+for_slope_F_plot <- full_join(data_F[,which(colnames(data_F) %in% c("meanF", "maxF", "Species"))], for_slope_F_plot)
+for_slope_F_plot$name_facet <- stringr::str_remove(for_slope_F_plot$variable, pattern="Slope ")
+for_slope_F_plot <- for_slope_F_plot[c(grep(pattern="Nₑ", for_slope_F_plot$variable), 
+                   which(for_slope_F_plot$variable=="Slope NT")),]
+for_slope_F_plot$name_facet <- factor(for_slope_F_plot$name_facet, 
+                                    c("NT", "Nₑ", "Nₑ/NT"))
+for_slope_F_plot$sign_response <- ifelse(for_slope_F_plot$response=="responsive" & sign(for_slope_F_plot$slope)==c(-1), "Significative\nnegative slope", 
+                                         ifelse(for_slope_F_plot$response=="responsive" & sign(for_slope_F_plot$slope)==c(1), "Significative\npositive slope", "Constant"))
+for_slope_F_plot$sign_response <- factor(for_slope_F_plot$sign_response, levels=c("Constant", "Significative\nnegative slope", "Significative\npositive slope"))
+df_shape_vector=data.frame("Constant"=16, "Significative\nnegative slope"=17, "Significative\npositive slope"=15)
+
+figure_Fmean_species <- ggplot(for_slope_F_plot, 
+       aes(x=meanF, y=log(abs(slope))))+#*sign(slope)))+
+  geom_smooth(method = "lm", fill="grey85", aes(col=c("Regression lm")))+
+  scale_color_manual(values = c("Regression lm"="lightgrey"), name=NA)+
+  new_scale_color() +
+  geom_point(aes(col=Species, shape=sign_response))+
+  geom_text_repel(size= 3, aes(label=Species))+
+  facet_wrap(.~name_facet, ncol=3)+
+  labs(x = "Fishing mortality (F, y-1)", y="log(|Slope|)")+
+  theme(panel.background = element_rect(fill = "white", colour = "grey50"), 
+        strip.background = element_rect(fill="white"),
+        strip.text = element_text(size = 9.5),
+        plot.title = element_text(hjust = 0.5), 
+        axis.text.x = element_text(angle = 60, hjust = 1),
+        axis.text = element_text(colour = 1, size = 10),
+        panel.border = element_rect(colour = "black", fill=NA),
+        legend.background = element_blank(),
+        legend.justification = c("top"),
+        legend.title = element_blank(), 
+        legend.text=element_text(size=9), 
+        # legend.box.background = element_rect(colour = "black"), 
+        legend.key = element_rect(colour = NA))
+
+figure_Fmax_species <- ggplot(for_slope_F_plot, 
+                               aes(x=maxF, y=log(abs(slope))))+#*sign(slope)))+
+  geom_smooth(method = "lm", fill="grey85", aes(col=c("Regression lm")))+
+  scale_color_manual(values = c("Regression lm"="lightgrey"), name=NA)+
+  new_scale_color() +
+  geom_point(aes(col=Species, shape=sign_response))+
+  geom_text_repel(size= 3, aes(label=Species))+
+  facet_wrap(.~name_facet, ncol=3)+
+  labs(x = "Fishing mortality (F, y-1)", y="log(|Slope|)")+
+  theme(panel.background = element_rect(fill = "white", colour = "grey50"), 
+        strip.background = element_rect(fill="white"),
+        strip.text = element_text(size = 9.5),
+        plot.title = element_text(hjust = 0.5), 
+        axis.text.x = element_text(angle = 60, hjust = 1),
+        axis.text = element_text(colour = 1, size = 10),
+        panel.border = element_rect(colour = "black", fill=NA),
+        legend.background = element_blank(),
+        legend.justification = c("top"),
+        legend.title = element_blank(), 
+        legend.text=element_text(size=9), 
+        # legend.box.background = element_rect(colour = "black"), 
+        legend.key = element_rect(colour = NA))
+
+ggsave(height=5.71, width=13.4,
+  list(figure_Fmean_species), file = paste0(PATHOUT, "/compare_F_Sp_slopes.png"))
+
+for_slope_F_plot <- left_join(x = for_slope_F_plot, y=Fmsy_multiplier, by="Species")
+figure_Fmsymultipl_species <- ggplot(for_slope_F_plot, 
+                              aes(x=1/Fmsy_multiplier, y=log(abs(slope))))+#*sign(slope)))+
+  geom_smooth(method = "lm", fill="grey85", aes(col=c("Regression lm")))+
+  scale_color_manual(values = c("Regression lm"="lightgrey"), name=NA)+
+  new_scale_color() +
+  geom_point(aes(col=Species, shape=sign_response))+
+  scale_shape_manual(values = c(15,16,17), 
+                     name=NA)+
+  geom_text_repel(size= 3, aes(label=Species))+
+  facet_wrap(.~name_facet, ncol=3)+
+  labs(x = "F/Fmsy", y="log(|Slope|)")+
+  theme(panel.background = element_rect(fill = "white", colour = "grey50"), 
+        strip.background = element_rect(fill="white"),
+        strip.text = element_text(size = 9.5),
+        plot.title = element_text(hjust = 0.5), 
+        axis.text.x = element_text(angle = 60, hjust = 1),
+        axis.text = element_text(colour = 1, size = 10),
+        panel.border = element_rect(colour = "black", fill=NA),
+        legend.background = element_blank(),
+        legend.justification = c("top"),
+        legend.title = element_blank(), 
+        legend.text=element_text(size=9), 
+        # legend.box.background = element_rect(colour = "black"), 
+        legend.key = element_rect(colour = NA))
+
+ggsave(height=5.71, width=13.4,
+       list(figure_Fmsymultipl_species), file = paste0(PATHOUT, "/compare_Fmsy_Sp_slopes.png"))
 
 }

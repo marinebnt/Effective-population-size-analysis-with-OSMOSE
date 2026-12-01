@@ -935,8 +935,6 @@ function_lollipop_decompositions <- function(data, sp_log = NA,
   # init parameters
   var_to_point <- improve_vriable_names(variables_to_point)
   group_cols   <- c(var_x, "Species", "variable")
-  if (all(var_x == c("Fmax", "Fstart"))) fishing_lab <- labeller(Fmax = c(`θF = 0.5`  = "Low fishing", `θF = 1.5` = "High fishing"))
-  if (all(var_x == c("Scenario")))       fishing_lab <- labeller(Scenario = c(`CC`  = "Climate change"))
   
   # add log values to dataset
   data_lolli_plot_log          <- data
@@ -968,6 +966,7 @@ function_lollipop_decompositions <- function(data, sp_log = NA,
       if (!any(sp %in% improve_sp_names(data$Species))) next
       cat(sp, dim(data_lolli_plot), "\n")
       Fmax_collapse <- Fmax_remove_collapses(sp)[1]
+      data_lolli_plot[which(data_lolli_plot$Fmax == 1), "m"] <- NA
       if (!is.na(Fmax_collapse)){                                                       # [MODIFIÉ] no longer depends on rows existing at the collapsed θF
         # remove the collapsed θF, if there are any rows left for them
         id_rm <- which((as.numeric(data_lolli_plot$Fmax) >= Fmax_collapse) & (data_lolli_plot$Species == sp))
@@ -1012,6 +1011,19 @@ function_lollipop_decompositions <- function(data, sp_log = NA,
     ymax=0.80
   }
   
+  if (all(var_x == c("Fmax", "Fstart"))) {
+    data_lolli_plot$fishing_lab <- data_lolli_plot$Fmax
+    data_lolli_plot$fishing_lab <- stringr::str_replace(data_lolli_plot$fishing_lab, pattern="θF = 0.5", replacement= "Low fishing")
+    data_lolli_plot$fishing_lab <- stringr::str_replace(data_lolli_plot$fishing_lab, pattern="0.5", replacement= "Low fishing")
+    data_lolli_plot$fishing_lab <- stringr::str_replace(data_lolli_plot$fishing_lab, pattern="θF = 1.5", replacement= "High fishing")
+    data_lolli_plot$fishing_lab <- stringr::str_replace(data_lolli_plot$fishing_lab, pattern="1.5", replacement= "High fishing")
+    data_lolli_plot$fishing_lab <- factor( data_lolli_plot$fishing_lab, levels = c("Low fishing", "High fishing"))
+  }
+  if (all(var_x == c("Scenario")))       {
+    data_lolli_plot$fishing_lab <- data_lolli_plot$Scenario
+    data_lolli_plot$fishing_lab <- stringr::str_replace(data_lolli_plot$fishing_lab, pattern="CC", replacement= "Climate change")
+  }
+  
   # pretty dataset
   data_lolli_plot$group   <- improve_vriable_names(data_lolli_plot$group)
   data_lolli_plot$variable<- improve_vriable_names(data_lolli_plot$variable)
@@ -1020,7 +1032,7 @@ function_lollipop_decompositions <- function(data, sp_log = NA,
   
   # add a variable to say if it is Q or P that is explaining deltaV 
   # => if Q and P change in the same direction, need to show the two colors on the same side of the lollipop
-  data_lolli_plot_tt <- pivot_wider(data_lolli_plot[, c("Species", var_x, "group", "m", "variable")], 
+  data_lolli_plot_tt <- pivot_wider(data_lolli_plot[, c("Species", var_x, "group", "m", "variable", "fishing_lab")], 
                                     names_from = "variable", values_from = "m")
   data_lolli_plot_tt$sign <- ifelse(sign(data_lolli_plot_tt[, var_to_point]) == sign(data_lolli_plot_tt[,variables_to_bars[1]]), variables_to_bars[1], variables_to_bars[2])
   data_lolli_plot_tt$change_position_square <- 0
@@ -1031,12 +1043,14 @@ function_lollipop_decompositions <- function(data, sp_log = NA,
     data_lolli_plot_tt$change_position_square[ID_same_s] <- 0.05
   }
   
+  
   # plot => MAIN TEXT
   position_label <- mean(abs(as.matrix(data_lolli_plot[which(data_lolli_plot$variable==var_to_point), "m"])))
   position_label <- c(-position_label-0.2, position_label+0.2)
   data_t <- data_lolli_plot[c(grep(data_lolli_plot$variable, pattern=stringr::str_remove(variables_to_bars[1], pattern = "'")), 
                               grep(data_lolli_plot$variable, pattern=stringr::str_remove(variables_to_bars[2], pattern = "'"))), ]
-  data_t       <- full_join(data_t, data_lolli_plot_tt[, c("Species", var_x, "group", "sign", "change_position_square")], )
+  data_t       <- data_t[-grep(data_t$variable, pattern="log"), ]
+  data_t       <- full_join(data_t, data_lolli_plot_tt[, c("Species", var_x, "group", "sign", "change_position_square", "fishing_lab")], )
   data_ti<- data_t
   
   lollipop <-
@@ -1097,8 +1111,8 @@ function_lollipop_decompositions <- function(data, sp_log = NA,
     xlab("") +
     ylab("")+
     coord_flip() +
-    facet_grid(group~.data[[var_x[1]]], scales="free", space="free_y", labeller = fishing_lab)+ 
-    labs(caption = "†: θF=1.25 used as the high fishing scenario\n‡: θF=1 used as the high fishing scenario")
+    facet_grid(group~.data[["fishing_lab"]], scales="free", space="free_y")+ 
+    labs(caption = "†: θF=1.25 used as the high fishing scenario\n‡: no high fishing scenario")
    
   
   # plot => SUPP TEXT (with P' and Q' values)
@@ -1179,8 +1193,8 @@ function_lollipop_decompositions <- function(data, sp_log = NA,
     xlab("") +
     ylab("")+
     coord_flip() +
-    facet_grid(group~.data[[var_x[1]]], scales="free", space="free_y", labeller = fishing_lab)+ 
-    labs(caption = "†: θF=1.25 used as the high fishing scenario\n‡: θF=1 used as the high fishing scenario")
+    facet_grid(group~.data[["fishing_lab"]], scales="free", space="free_y")+ 
+    labs(caption = "†: θF=1.25 used as the high fishing scenario\n‡: no high fishing scenario")
   
   return(list("lollipop"=lollipop, "lollipop_rel"=lollipop_rel))
 }
@@ -1501,7 +1515,32 @@ estimatecolSum <- function(trait_data_full_i, var, dim=c("Fstart", "Fmax")){
   
   return(df_trait_t)
 }
-
+# estimate the colSum
+estimatecolSum <- function(trait_data_full_i, var, dim=c("Fstart", "Fmax")){
+  add = var[1]
+  grouping = c(dim, "replicate", "Species")
+  if (any(grepl("cohort", colnames(trait_data_full_i)))) {
+    add <- c(add, "cohort")
+    grouping <- c(grouping, "cohort")}
+  if (any(grepl("Scenario", colnames(trait_data_full_i)))) {grouping <- c(grouping, "Scenario")
+  add <- c(add, "Scenario")
+  }
+  var_i <- stringr::str_remove(pattern = "colSum", var)[1]
+  vec_i <- grep(trait_data_full_i$variable, pattern= var_i)
+  df_trait_t <- trait_data_full_i[vec_i,]
+  if (length(unique(df_trait_t$variable))>1)  df_trait_t = df_trait_t[which(df_trait_t$variable == var_i),]
+  
+  df_trait_t$age <- as.numeric(as.matrix(df_trait_t$age))
+  df_trait_t <- df_trait_t[order(df_trait_t$age), ]
+  df_trait_t <- df_trait_t%>%
+    group_by(across(all_of(grouping))) %>%
+    summarize(var = sum(value, na.rm = T)) %>%
+    ungroup()
+  colnames(df_trait_t)[which(colnames(df_trait_t) == "var")] <- var[1]
+  df_trait_t <- pivot_longer(df_trait_t[, c("Species", "replicate", dim, add)], cols = var, values_to = "value", names_to = "variable")
+  
+  return(df_trait_t)
+}
 # estimate age 1
 estimateage1 <- function(trait_data_full_i, var){
   var_i <- stringr::str_remove(pattern = "age1", var)[1]
