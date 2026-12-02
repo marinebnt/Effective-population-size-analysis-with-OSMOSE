@@ -2,6 +2,8 @@
 # 13/11/26
 # QUICK TEST : script to verify there is no consequence to my results to remove the last age (terminal age)
 
+# Warning : Fmax variable is given to theta_F throughout the scripts
+
 # INITIALISATION
 name_repo_output = "Clean_for_paper_rm_term_age"
 Time1=150     # cohorts selected and averaged are Time1:Time2
