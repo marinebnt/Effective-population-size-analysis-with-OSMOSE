@@ -1,7 +1,18 @@
 # marine beneat
 # 13/11/26
 
-# INITIALISATION
+# 5 Figure types in order: (see menu to identify sections in the script)
+#   1- the selectivity curves per species
+#   2- the table showing the % change in Ne and NT per species, per theta, relative to theta = 1
+#   3- any figure representing a variable against theta_F (e.g. Ne/NT~theta_F)
+#   4- the heatmaps, which extract the slope of each variable from the Variable~theta_F figures 
+#   5- the figure representing a variable against F/Fmsy (e.g. Ne/NT~F/Fmsy)
+
+# Warning : Fmax variable is given to theta_F throughout the scripts
+
+
+
+# INITIALISATION ----------
 name_repo_output = "Clean_for_paper"
 Time1=150     # cohorts selected and averaged are Time1:Time2
 Time2=160
@@ -10,34 +21,13 @@ load_data = T # LOAD DATA THAT IS AVERAGED BETWEEN COHORTS
 CLEAN=T       # when_variables_missing_age_dim + what_ages_have_null_dead_nb + when_null_or_low_abund
 source("R/functions/1-OrganiseEnvWITH_F_BeforeAnalysis.R")
 
-
+# species
 sp_name <- get_par(conf, "species.name")
 sp_name <- data.frame('sp_nb'=names(sp_name), 'Species'=as.character(sp_name))
 sp_name$sp_nb <- stringr::str_remove(sp_name$sp_nb, "species.name.")
 
-# Fmsy multiplier
-Fmsy_multiplier <- as.data.frame(t(data.frame("sp0"=	1.82,
-    "sp1"=	0.53,
-    "sp2"	=0.36,
-    "sp3"	=0.96,
-    "sp4"	=0.74,
-    "sp5"	=3.77,
-    "sp6"	=0.76,
-    "sp7"	=0.95,
-    "sp8"	=0.48,
-    "sp9"	=10.55,
-    "sp10"=	1.17,
-    "sp11"=	0.59,
-    "sp12"=	2.02,
-    "sp13"=	0.7,
-    "sp14"=	0.47)))
-colnames(Fmsy_multiplier) <- "Fmsy_multiplier"
-Fmsy_multiplier$sp_nb = rownames(Fmsy_multiplier)
-Fmsy_multiplier <- full_join(sp_name, Fmsy_multiplier)
-Fmsy_multiplier$Species <- improve_sp_names(Fmsy_multiplier$Species)
 
-
-######## PLOT 0 - selectivity curves --------------
+######## PLOT 1 - selectivity curves --------------
 mat_sp_i <- as.data.frame(as.matrix(get_par(conf, "species.name")))
 mat_sp_i2 <- as.data.frame(as.matrix(get_par(conf, "inf")))
 rownames(mat_sp_i) <- stringr::str_remove(rownames(mat_sp_i), pattern="species.name.sp")
@@ -119,8 +109,7 @@ cairo_pdf(file = paste0(PATHOUT, "/", name_repo_output, "/Surv_Ne_NT_with_F.pdf"
 print(p_list)
 dev.off()
 
-
-######## PLOT 0 - Biomass vs Fmax & keep it on the side -------------------
+######## PLOT 2 - Biomass vs Fmax & keep it on the side -------------------
 variables_to_process <- c(NT = "Abund", Ne_N_alpha = "Ne")
 
 #comparing with and without climate change biomass
@@ -191,9 +180,7 @@ for (var in names(variables_to_process)){
 
 }
 
-
-######## PLOT 1 - NE/N VS FMAX + Biomass VS FMAX ------------------
-if (CLEAN){
+######## PLOT 3 - NE/N VS Theta_F ------------------
 Ne_plot_list = list()
 traits_to_plot <- list(c("generation_length", "Vk_point", "T/Vk."),
                        c("Ne_N_alpha", "NT", "Ne_N_alpha\nDivNT"), 
@@ -461,7 +448,7 @@ for (relative_to_ref in c(TRUE)){
 
 }
 
-######## PLOT HEATMAP --------------------
+######## PLOT 4- HEATMAP --------------------
 # from the plot loop, we have extracted the slopes, and now plot it
 slopes_all <- dplyr::bind_rows(slopes_list) %>%
   dplyr::distinct(Species, variable, .keep_all = TRUE) %>%   # une variable peut apparaître dans plusieurs jeux de traits
@@ -559,6 +546,33 @@ ggsave(p_heat, file = paste0(PATHOUT, "/heatmap_slopes_thetaF3.png"),
        width = 3.5, height = 6, dpi = 300, device = ragg::agg_png, bg = "white")
 
 
+
+######## PLOT 5- Variable ~ F/Fmsy --------------------
+
+
+# Fmsy multiplier (Cottrant et al., in prep)
+Fmsy_multiplier <- as.data.frame(t(data.frame("sp0"=	1.82,
+                                              "sp1"=	0.53,
+                                              "sp2"	=0.36,
+                                              "sp3"	=0.96,
+                                              "sp4"	=0.74,
+                                              "sp5"	=3.77,
+                                              "sp6"	=0.76,
+                                              "sp7"	=0.95,
+                                              "sp8"	=0.48,
+                                              "sp9"	=10.55,
+                                              "sp10"=	1.17,
+                                              "sp11"=	0.59,
+                                              "sp12"=	2.02,
+                                              "sp13"=	0.7,
+                                              "sp14"=	0.47)))
+colnames(Fmsy_multiplier) <- "Fmsy_multiplier"
+Fmsy_multiplier$sp_nb = rownames(Fmsy_multiplier)
+Fmsy_multiplier <- full_join(sp_name, Fmsy_multiplier)
+Fmsy_multiplier$Species <- improve_sp_names(Fmsy_multiplier$Species)
+
+
+
 # compare slope and F
 data_F <- data_parameters[which(data_parameters$variable %in% c("F", "abundanceByAge")), ]
 data_F <- pivot_wider(data_F, names_from = "variable", values_from = "value")
@@ -590,55 +604,6 @@ for_slope_F_plot$sign_response <- ifelse(for_slope_F_plot$response=="responsive"
 for_slope_F_plot$sign_response <- factor(for_slope_F_plot$sign_response, levels=c("Constant", "Significative\nnegative slope", "Significative\npositive slope"))
 df_shape_vector=data.frame("Constant"=16, "Significative\nnegative slope"=17, "Significative\npositive slope"=15)
 
-figure_Fmean_species <- ggplot(for_slope_F_plot, 
-       aes(x=meanF, y=log(abs(slope))))+#*sign(slope)))+
-  geom_smooth(method = "lm", fill="grey85", aes(col=c("Regression lm")))+
-  scale_color_manual(values = c("Regression lm"="lightgrey"), name=NA)+
-  new_scale_color() +
-  geom_point(aes(col=Species, shape=sign_response))+
-  geom_text_repel(size= 3, aes(label=Species))+
-  facet_wrap(.~name_facet, ncol=3)+
-  labs(x = "Fishing mortality (F, y-1)", y="log(|Slope|)")+
-  theme(panel.background = element_rect(fill = "white", colour = "grey50"), 
-        strip.background = element_rect(fill="white"),
-        strip.text = element_text(size = 9.5),
-        plot.title = element_text(hjust = 0.5), 
-        axis.text.x = element_text(angle = 60, hjust = 1),
-        axis.text = element_text(colour = 1, size = 10),
-        panel.border = element_rect(colour = "black", fill=NA),
-        legend.background = element_blank(),
-        legend.justification = c("top"),
-        legend.title = element_blank(), 
-        legend.text=element_text(size=9), 
-        # legend.box.background = element_rect(colour = "black"), 
-        legend.key = element_rect(colour = NA))
-
-figure_Fmax_species <- ggplot(for_slope_F_plot, 
-                               aes(x=maxF, y=log(abs(slope))))+#*sign(slope)))+
-  geom_smooth(method = "lm", fill="grey85", aes(col=c("Regression lm")))+
-  scale_color_manual(values = c("Regression lm"="lightgrey"), name=NA)+
-  new_scale_color() +
-  geom_point(aes(col=Species, shape=sign_response))+
-  geom_text_repel(size= 3, aes(label=Species))+
-  facet_wrap(.~name_facet, ncol=3)+
-  labs(x = "Fishing mortality (F, y-1)", y="log(|Slope|)")+
-  theme(panel.background = element_rect(fill = "white", colour = "grey50"), 
-        strip.background = element_rect(fill="white"),
-        strip.text = element_text(size = 9.5),
-        plot.title = element_text(hjust = 0.5), 
-        axis.text.x = element_text(angle = 60, hjust = 1),
-        axis.text = element_text(colour = 1, size = 10),
-        panel.border = element_rect(colour = "black", fill=NA),
-        legend.background = element_blank(),
-        legend.justification = c("top"),
-        legend.title = element_blank(), 
-        legend.text=element_text(size=9), 
-        # legend.box.background = element_rect(colour = "black"), 
-        legend.key = element_rect(colour = NA))
-
-ggsave(height=5.71, width=13.4,
-  list(figure_Fmean_species), file = paste0(PATHOUT, "/compare_F_Sp_slopes.png"))
-
 for_slope_F_plot <- left_join(x = for_slope_F_plot, y=Fmsy_multiplier, by="Species")
 figure_Fmsymultipl_species <- ggplot(for_slope_F_plot, 
                               aes(x=1/Fmsy_multiplier, y=log(abs(slope))))+#*sign(slope)))+
@@ -662,10 +627,8 @@ figure_Fmsymultipl_species <- ggplot(for_slope_F_plot,
         legend.justification = c("top"),
         legend.title = element_blank(), 
         legend.text=element_text(size=9), 
-        # legend.box.background = element_rect(colour = "black"), 
         legend.key = element_rect(colour = NA))
 
 ggsave(height=5.71, width=13.4,
        list(figure_Fmsymultipl_species), file = paste0(PATHOUT, "/compare_Fmsy_Sp_slopes.png"))
 
-}

@@ -1,7 +1,17 @@
 # marine beneat
 # 13/11/26
 
-# INITIALISATION
+
+# 6 Figure types in order: (see menu to identify sections in the script)
+#   0- Supplementary : the table showing the % change in Dx/Nalpha per species, per theta, relative to theta = 1 
+#   1- Counterfactual decomposition in 2 figures : with and without the geom_text values of the decomposed elements
+#   2- Kitagawa       decomposition in 2 figures : with and without the geom_text values of the decomposed elements
+#   3- TEST : figures representing a variable against theta_F (e.g. T/Vk~theta_F), FROM the recalculated dataset
+
+# Warning : Fmax variable is given to theta_F throughout the scripts
+
+
+# INITIALISATION ------------------------------------
 name_repo_output = "Clean_for_paper"
 Time1=150     # cohorts selected and averaged are Time1:Time2
 Time2=160
@@ -13,15 +23,18 @@ source("R/functions/1-OrganiseEnvWITH_F_BeforeAnalysis.R")
 
 pathdata=paste0("output/DATASETS/Ne_on_NT_with_F/Ne_NT_calculated_variables/") # output from simulations, only selected cohorts
 base_dir <- paste0(pathdata, "INIT")
-folders  <- list.dirs(paste0(here::here(), "/", base_dir), recursive = F) # files INIT2 with raw Ne datasets
+folders  <- list.dirs(paste0(here::here(), "/", base_dir), recursive = F) # files INIT2 with raw Ne datasets by theta_F
 full_dataset = list()
 full_dataset_age = list()
 dataset="data_Ne"
 
-
-# PLOT
-# Dataset by cohort, age, replicates, Species and variables --------------
+# DATA EXTRACTION ----------------
+## Dataset by cohort, age, replicates, Species and variables --------------
 # read only by cohort variables = allows to re-estimate Vx by changing only bx or lx at a time
+
+# variables to extract for each theta_F
+variables_to_extract = c("survival_rate", "survivorship_curve", "b_rate", "Numerator_N_alpha", "Deltasquare", "Vk_point", "Dead")
+
 param_b_l = NULL
 for (f_i in folders){
   
@@ -40,7 +53,7 @@ for (f_i in folders){
   sp = names(dataNe)[1] # first sp only. The second one = Fmax did not change
   
   # extract variables of interest only
-  for (var in c("survival_rate", "survivorship_curve", "b_rate", "Numerator_N_alpha", "Deltasquare", "Vk_point", "Dead")){
+  for (var in variables_to_extract){
     param_b_l_t = NULL 
 	
     # retrieve variables needed to estimate Vk_point for cohorts 150-160 and all replicates/ages/Fmax (Fstart = 1)
@@ -81,6 +94,8 @@ for (f_i in folders){
     } else {param_b_l <- rbind(param_b_l_t, param_b_l)}
   }
 }
+
+# CLEAN DATASET -----------------------
 # remove data when dead == 0
 p_t <- pivot_wider(param_b_l, values_from = "value", names_from = "variable")
 p_t[which(p_t$Dead == 0), c("Vk_point", "Numerator_N_alpha")] <- NA      
@@ -101,10 +116,14 @@ param_b_l %>% dplyr::left_join(lifespan, by = "Species") %>%
   dplyr::filter(as.numeric(age) > lifespan, variable == "survivorship_curve", value > 0) %>%
   nrow()      # must be 0
 
-# Counterfactual decomposition --------------
 
-### prepare dataset : re-estimate Vk using bx, bx_ref, bx or lx_ref ----
-# ref = theta_F = 1
+
+
+# COUNTERFACTUAL decomposition --------------
+# obj : compare Vk_point when estimated from bx, bx_ref, lx or lx_ref
+
+## Prepare dataset : re-estimate Vk using bx, bx_ref, lx or lx_ref ----
+# ref => theta_F = 1
 
 data_counter <- NULL
 # adapt data format to analysis question 
@@ -215,7 +234,7 @@ for (bx_lx in list(c("b_rate", "survivorship_curve"), c("b_rate", "survivorship_
 
 
 
-### *** Table last age Dx/Nalpha *** ----------------
+## SUPP : Table last age Dx/Nalpha ----------------
 # find term_age
 lifespan <- as.data.frame(as.matrix(get_par(conf, "lifespan")))
 colnames(lifespan) <- "lifespan"
@@ -247,7 +266,11 @@ options(scipen = 1)
 options(digits = 2)
 write.csv(data_tab_term_age, file=paste0(PATHOUT, "/", name_repo_output, "/DxonNalpha.csv"), )
 
-### prepare dataset : reshape Vk estimated from bx, bx_ref, kx or lx_ref into dataframe ----
+
+
+
+
+## Prepare dataset : reshape Vk estimated from bx, bx_ref, kx or lx_ref into dataframe ----
 data_counter_df <- lapply(names(data_counter), FUN = function(l) {
   tempo <- as.data.frame(data_counter[[l]][, c("Vk_point", "replicate", "cohort", "Fmax", "Species", "age")])
   tempo$bxlx <- l
@@ -258,11 +281,10 @@ data_counter_df$Vk_point <- as.numeric(data_counter_df$Vk_point)
 data_counter_df$Vk_point[is.nan(data_counter_df$Vk_point)] <- NA
 # Vk_point is the same for all ages within a cohort: one row is retained per cohort
 data_counter_df <- data_counter_df[, colnames(data_counter_df) != "age"] %>% distinct()
-
 # pivot_wider = colnames are the combination of bx and lx
 data_counter_df <- pivot_wider(data_counter_df, values_from = "Vk_point", names_from = "bxlx")
 
-### prepare dataset : decomposition of Vk (doc, Eq. 8-10) ----
+## Prepare dataset : decomposition of Vk (doc, Eq. 8-10) ----
  # two dimensions = cohort y and replicates x
 data_counter_df$Elxy = 0.5*(data_counter_df$b_rateref__survivorship_curve-
                              data_counter_df$b_rateref__survivorship_curveref)+
@@ -281,7 +303,7 @@ cat("\nControle El + Eb = DeltaVk :",
                      data_counter_df$b_rate__survivorship_curve - data_counter_df$b_rateref__survivorship_curveref)), "\n")
 plot(data_counter_df$Elxy + data_counter_df$Ebxy, data_counter_df$b_rate__survivorship_curve - data_counter_df$b_rateref__survivorship_curveref)
 
-### prepare dataset : average between cohorts ----
+## Prepare dataset : average between cohorts ----
 # average between cohorts (no sd estimated here because we are at the cohort level)
 df_summarised <- data_counter_df %>%
   group_by(replicate, Fmax, Species) %>%
@@ -292,7 +314,7 @@ df_summarised <- data_counter_df %>%
     Vk_pointx=mean(b_rate__survivorship_curve, na.rm=T)) %>%
   ungroup()
 
-### prepare dataset : relative to Vk_point(thetaF=1) ---- 
+## Prepare dataset : relative to Vk_point (thetaF=1) ---- 
 # COMMON denominator: the average of V(1) across the replicates (doc, Eqs. 6–7),
 df_summarised <- df_summarised %>%
   group_by(Fmax, Species) %>%
@@ -308,7 +330,7 @@ cat("Controle Ebx' + Elx' = Vk_point' :",
 plot(df_summarised$`Ebx'` + df_summarised$`Elx'` ~
        df_summarised$`Vk_pointx'`)
 
-### FIGURE ---- 
+## 2 FIGURES Counterfactual decomposition ---- 
 # function_lollipop_decompositions function will estimate the mean and sd between replicates
 df_lollipop <- pivot_longer(df_summarised[, which(colnames(df_summarised) %in% c("replicate", "Fmax", 
                                                                                  "Species", "Ebx'",  "Elx'", "Vk_pointx'"))], 
@@ -338,7 +360,10 @@ ggsave(plots_counter$lollipop_rel, file = paste0(PATHOUT, "/", name_repo_output,
 
 
 # Kitagawa decomposition (figure B) --------------
+# obj : compare the weight of elements of Vk_point equation : 
+#       age-at-death effect (Dx)  VS  reproductive-disparity effect (Delta_square)
 
+## Prepare dataset: separate datasets Dx  VS  Delta_square ----------
 # def variables to work on
 weight       = c("lx-lx+1")                       # <=> Dx/Nalpha
 weight_verif = c("Dead\nDivNumerator_N_alpha")    # <=> Dx/Nalpha
@@ -374,7 +399,7 @@ plot(test_w$value, test_w$DxNalpha)
 data_kitagawa <- rbind(data_lx_lx1,
                        data_kitagawa)   # 3 variables : weight, Vk_point and variable
 
-# calculation of Px and Qx
+## Prepare dataset: calculation of Sum(Px) and Sum(Qx) from Dx and Delta_square ----------
 data_kitagawa_loop <- data_kitagawa
 data_kitagawa_loop <- pivot_wider(data_kitagawa_loop, names_from = c("Fmax", "variable"), values_from = c("value"))
 data_kitagawa_plot_tt <- NULL
@@ -448,7 +473,7 @@ data_kitagawa_rel <- data_kitagawa_sums %>%
   ungroup() %>%
   mutate(colSumPx_rel = colSumPx / V1bar, colSumQx_rel = colSumQx / V1bar, DeltaVk_point_rel = DeltaVk_point / V1bar)
 
-# lollipop ------------
+### FIGURE ---- 
 data_lolli_plot <- pivot_longer(data_kitagawa_rel[, c("Species", "Fmax", "Fstart", "replicate",
                                                       "colSumPx_rel", "colSumQx_rel", "DeltaVk_point_rel")],
                                 cols = c("colSumPx_rel", "colSumQx_rel", "DeltaVk_point_rel"),
@@ -463,6 +488,9 @@ plots <- function_lollipop_decompositions(data = data_lolli_plot,
 # SAVE
 ggsave(plots$lollipop,     file=paste0(PATHOUT, "/", name_repo_output, "/Kitagawa_main.png"), width = 7, height=7)
 ggsave(plots$lollipop_rel, file=paste0(PATHOUT, "/", name_repo_output, "/Kitagawa_supp.png"), width=10.5, height=7)
+
+
+
 
 
 #### PLOT - T/Vk VS FMAX + Biomass VS FMAX ------------------

@@ -1,6 +1,6 @@
 # marine beneat
 # 13/11/26
-
+# QUICK TEST : script to verify there is no consequence to my results to remove the last age (terminal age)
 
 # INITIALISATION
 name_repo_output = "Clean_for_paper_rm_term_age"
