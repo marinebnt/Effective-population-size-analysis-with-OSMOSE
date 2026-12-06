@@ -1,6 +1,6 @@
 # Effective and census population sizes responses to fishing in 15 North Sea fish species, simulated with OSMOSE.
 
-#                Simulations and Analysis
+##               Simulations and Analysis
 
 ### About
 
@@ -8,9 +8,9 @@ R scripts to analyse effective (*N<sub>e<sub>*) and census (*N<sub>T<sub>*) popu
 
 ### Background
 
-This repository contains the R scripts used to launch OSMOSE simulation. It also includes the scripts used to process the simulations' outputs of the manuscript **Genetic drift can increase faster than abundance declines in harvested fish: insights from a multispecies ecosystem model**. We examine how effective population size (*N<sub>e<sub>*), census population size (*N<sub>T<sub>*), the *N<sub>e<sub>*/*N<sub>T<sub>* ratio and the components of *N<sub>e<sub>* respond to a gradient of fishing pressure (*θ<sub>F<sub>*) across 15 North Sea fish species. *N<sub>e<sub>* is estimated with the Hill–Felsenstein framework, and its drivers are decomposed following Waples et al. (2011): generation length (*T*), variance in reproductive success (*V<sub>k.<sub>*) and longevity (*L<sub>T<sub>*).
+This repository contains the R scripts used to launch OSMOSE simulation. It also includes the scripts used to process the simulations' outputs of the manuscript **Genetic drift can increase faster than abundance declines in harvested fish**. We examine how effective population size (*N<sub>e<sub>*), census population size (*N<sub>T<sub>*), the *N<sub>e<sub>*/*N<sub>T<sub>* ratio and the components of *N<sub>e<sub>* respond to a gradient of fishing pressure (*θ<sub>F<sub>*) across 15 North Sea fish species. *N<sub>e<sub>* is estimated with the Hill–Felsenstein framework, and its drivers are decomposed following Waples et al. (2011): generation length (*T*), variance in reproductive success (*V<sub>k.<sub>*) and longevity (*L<sub>T<sub>*).
 
-### This folder is separated in two sections:
+### This repository is separated in two sections:
 
 - The first section is about OSMOSE simulations and the configuration versions used for each simulation. For each species, we simulated the change in its fishing coefficient *θ<sub>F<sub>*, and replicated the simulation 20 times. This section also includes the extraction of the simultions outputs from the supercomputer we used, to produce light RData files, easily transferable:
  
